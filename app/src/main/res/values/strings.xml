@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">PopUp AI Friend</string>
+    <string name="accessibility_description">Đọc nội dung hiển thị trong phòng PopUp để tạo gợi ý. Không tự gửi tin nhắn.</string>
+</resources>
