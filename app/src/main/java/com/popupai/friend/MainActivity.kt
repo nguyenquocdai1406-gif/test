@@ -23,11 +23,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
+    companion object { const val EXTRA_AI_COMMAND = "ai_command" }
     private val executor = Executors.newSingleThreadExecutor()
     private lateinit var apiKey: EditText
     private lateinit var model: EditText
     private lateinit var targetPackage: EditText
     private lateinit var roomText: EditText
+    private lateinit var commandInput: EditText
     private lateinit var suggestion: EditText
     private lateinit var status: TextView
     private var tts: TextToSpeech? = null
@@ -67,6 +69,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
 
+        content.addView(label("Lệnh gọi AI (cú pháp !ai:)"))
+        commandInput = edit("Ví dụ: !ai: trả lời lời chào một cách vui vẻ")
+        content.addView(commandInput)
         content.addView(label("Nội dung phòng"))
         roomText = edit("Nội dung phòng sẽ xuất hiện ở đây",
             prefs.getString(PopUpAccessibilityService.KEY_LATEST_ROOM_TEXT, "") ?: "")
@@ -101,20 +106,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         content.addView(status)
         content.addView(label("Voice input chỉ nghe khi bạn chủ động bấm nút micro trong app này. Bản thử nghiệm không nghe âm thanh nội bộ của PopUp và không tự gửi tin nhắn."))
         setContentView(outer)
+        handleAiCommand(intent)
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAiCommand(intent)
+    }
+
+    private fun handleAiCommand(intent: Intent?) {
+        val command = intent?.getStringExtra(EXTRA_AI_COMMAND)?.trim().orEmpty()
+        if (command.isNotBlank()) {
+            commandInput.setText("!ai: $command")
+            generateSuggestion()
+            intent?.removeExtra(EXTRA_AI_COMMAND)
+        }
     }
 
     private fun generateSuggestion() {
         val key = apiKey.text.toString().trim()
         val modelName = model.text.toString().trim().ifBlank { "gemini-2.5-flash-lite" }
         val room = roomText.text.toString().trim()
+        val rawCommand = commandInput.text.toString().trim()
+        val command = if (rawCommand.startsWith("!ai:", ignoreCase = true)) rawCommand.substringAfter(":").trim() else rawCommand
         if (key.isBlank()) { status.text = "Hãy nhập Gemini API Key."; return }
         if (room.isBlank()) { status.text = "Chưa có nội dung phòng. Mở PopUp và bật Accessibility trước."; return }
         status.text = "Đang tạo gợi ý..."
         val prompt = """
             Bạn là một người bạn trò chuyện tự nhiên trong phòng chat tiếng Việt.
-            Đọc hội thoại và đề xuất MỘT câu trả lời ngắn, thân thiện, đúng ngữ cảnh,
-            không máy móc, không bịa thông tin. Chỉ trả về nội dung tin nhắn.
-            Hội thoại:
+            Hãy thực hiện yêu cầu của người dùng dưới đây, dựa trên ngữ cảnh phòng chat.
+            Nếu yêu cầu là trả lời người khác, hãy đề xuất MỘT tin nhắn tự nhiên, đúng ngữ cảnh.
+            Không máy móc, không bịa thông tin. Chỉ trả về nội dung có thể gửi vào phòng chat.
+            Yêu cầu sau !ai: ${command.ifBlank { "Hãy đề xuất câu trả lời phù hợp nhất cho tin nhắn mới nhất." }}
+            Nội dung phòng chat:
             $room
         """.trimIndent()
         executor.execute {
