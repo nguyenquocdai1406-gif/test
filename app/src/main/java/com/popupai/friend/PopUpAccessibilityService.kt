@@ -22,6 +22,27 @@ class PopUpAccessibilityService : AccessibilityService() {
             prefs.edit().putString(KEY_LATEST_ROOM_TEXT, cleaned)
                 .putLong(KEY_CAPTURED_AT, System.currentTimeMillis()).apply()
         }
+
+        // Detect a visible !ai: command exposed by PopUp's accessibility tree.
+        val command = texts.asReversed()
+            .map { it.trim() }
+            .firstOrNull { it.startsWith("!ai:", ignoreCase = true) }
+            ?.substringAfter(":")
+            ?.trim()
+            .orEmpty()
+        val previous = prefs.getString(KEY_LAST_COMMAND, "") ?: ""
+        if (command.isNotBlank() && command != previous) {
+            prefs.edit().putString(KEY_LAST_COMMAND, command).apply()
+            val launch = android.content.Intent(this, MainActivity::class.java).apply {
+                putExtra(MainActivity.EXTRA_AI_COMMAND, command)
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                    android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            startActivity(launch)
+        } else if (command.isBlank() && previous.isNotBlank()) {
+            prefs.edit().putString(KEY_LAST_COMMAND, "").apply()
+        }
     }
 
     private fun collectVisibleText(node: AccessibilityNodeInfo, out: MutableList<String>) {
@@ -42,6 +63,7 @@ class PopUpAccessibilityService : AccessibilityService() {
         const val DEFAULT_TARGET = "cn.gem.android"
         const val KEY_LATEST_ROOM_TEXT = "latest_room_text"
         const val KEY_CAPTURED_AT = "captured_at"
+        const val KEY_LAST_COMMAND = "last_ai_command"
         const val KEY_API_KEY = "gemini_api_key"
         const val KEY_MODEL = "gemini_model_name"
     }
